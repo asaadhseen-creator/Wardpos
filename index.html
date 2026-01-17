@@ -1,0 +1,1363 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="description" content="نظام ورد للمحاسبة - إدارة مبيعات ومخزون ذكية">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>مركز ورد للمحاسبة | V26.4</title>
+    
+    <link rel="stylesheet" href="style.css">
+
+    <!-- ✅ مكتبات محلية (ضع الملفات داخل مجلد /libs بنفس الأسماء) -->
+    <script src="libs/chart.umd.min.js"></script>
+    <script src="libs/xlsx.full.min.js"></script>
+    <script src="libs/html5-qrcode.min.js"></script>
+    <script src="libs/html2pdf.bundle.min.js"></script>
+    <script src="libs/JsBarcode.all.min.js"></script>
+
+    <!-- Cordova (يعمل فقط داخل APK) -->
+    <script src="cordova.js"></script>
+
+</head>
+<body data-theme="default">
+
+    <div id="app-splash">
+        <div class="splash-content">
+            <img src="splash.png" alt="Ward POS" onerror="this.src='icon-512.png'">
+            <h2 style="color:var(--gold); margin-top:20px;">جاري تحميل مركز ورد...</h2>
+        </div>
+    </div>
+
+    <div id="login-overlay">
+        <div class="login-box">
+            <h2 style="color:var(--gold); margin-bottom:10px">🔐 مركز ورد للاتصالات</h2>
+            <p style="color:#777; margin-bottom:20px">سجل دخولك يا غالي</p>
+            <div class="form-group">
+                <select id="loginRole" style="text-align:center">
+                    <option value="admin">مدير النظام  👑</option>
+                    <option value="emp">موظف مبيعات 👤</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <input type="password" id="loginPass" placeholder="كلمة المرور" style="text-align:center">
+            </div>
+            <button class="btn-main" onclick="Auth.login()">دخول 🚀</button>
+        </div>
+    </div>
+
+    <div class="screen-only">
+        <header class="app-header">
+            <div class="brand">
+                <!-- اسم المحل (بدون رقم نسخة وبدون وصف زائد) -->
+                <h1 id="headerBrandTitle">مركز ورد</h1>
+                <!-- نتركه موجوداً فقط لتوافق النسخ القديمة (مخفي بالـ CSS) -->
+                <div class="brand-sub" id="headerBrandSub"></div>
+            </div>
+
+            <div class="controls admin-only"> 
+                <div class="rate-pill" title="سعر الصرف">
+                    <span class="rate-label">الصرف</span>
+                    <input id="rateInput" type="number" placeholder="15000" style="direction:ltr" oninput="App.updateRate(this.value)">
+                </div>
+                <button class="btn-icon" id="currBtn" onclick="App.toggleCurrency()">$</button>
+                <button class="btn-icon" onclick="Settings.open()" title="الإعدادات">⚙️</button>
+                <button class="btn-icon" onclick="document.getElementById('toolsModal').showModal()" title="أدوات النظام">🛠️</button>
+                <!-- تم إزالة زر الاختبار الداخلي -->
+            </div>
+        </header>
+<main>
+            <section id="view-home" class="view active">
+                <div class="home-stack">
+                <div class="card admin-only" style="background: linear-gradient(135deg, #1e293b, #0f172a); border: 1px solid var(--gold); position: relative; overflow: hidden;">
+                    <h3 style="color:var(--gold); margin-top:0; display:flex; justify-content:space-between; align-items:center">
+                        <span>💰 صندوق المحل (الدرج)</span>
+                        <button class="btn-text" onclick="Money.openExchangeModal()" style="color:var(--gold); font-size:0.7rem; border:1px solid var(--gold); border-radius:4px; padding:2px 5px">🔄 تصريف عملة</button>
+                    </h3>
+                    
+                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; text-align:center; padding: 10px 0;">
+                        <div style="border-left:1px dashed #444">
+                            <h2 id="home-cash-usd" style="margin:0; color:#fff; direction:ltr">0 $</h2>
+                            <small style="color:#777">كاش دولار</small>
+                        </div>
+                        <div>
+                            <h2 id="home-cash-local" style="margin:0; color:var(--success); direction:ltr">0</h2>
+                            <small style="color:#777">ليرة سورية</small>
+                        </div>
+                    </div>
+
+					<div style="margin-top:10px; border-top:1px dashed #444; padding-top:10px; display:flex; gap:10px; flex-wrap:wrap;">
+					     <button class="btn-text" onclick="Money.closeDay()" style="flex:1; min-width:160px; color:var(--gold); font-weight:bold; font-size:0.82rem; border:1px solid var(--gold); border-radius:10px; padding:10px 8px;">🔒 إغلاق اليوم</button>
+					     <button class="btn-text" onclick="Money.adjustStartCash()" style="flex:1; min-width:160px; color:#aaa; font-size:0.8rem">🛠️ ضبط رصيد الصناديق يدوياً</button>
+					</div>
+                </div>
+
+                <div class="card admin-only" style="background: linear-gradient(135deg, #0f172a, #1e293b); border: 1px solid var(--blue); margin-top: -5px;">
+                    <h3 style="color:var(--blue); margin-top:0; display:flex; justify-content:space-between; align-items:center">
+                        <span>📱 أرصدة المحافظ الرقمية</span>
+                        <small style="font-size:0.7rem; color:#aaa; font-weight:normal">Digital Wallets</small>
+                    </h3>
+                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; text-align:center; padding: 5px 0;">
+                        <div style="border-left:1px dashed #444">
+                            <h2 id="home-wallets-usd" style="margin:0; font-size:1.5rem; color:#fff; direction:ltr">0 $</h2>
+                            <small style="color:#777">رصيد دولار</small>
+                        </div>
+                        <div>
+                            <h2 id="home-wallets-local" style="margin:0; font-size:1.5rem; color:var(--success); direction:ltr">0</h2>
+                            <small style="color:#777">رصيد ليرة</small>
+                        </div>
+                    </div>
+                
+
+                <div class="admin-only" style="margin-top:12px; display:grid; grid-template-columns: 1fr 1fr 1fr; gap:8px;">
+                    <button class="btn-outline" style="border-color:var(--success); color:var(--success); padding: 12px 5px;" onclick="App.go('money')">
+                        <span style="display:block; font-size:1.2rem">🔄</span> تحويل
+                    </button>
+                    <button class="btn-outline" style="border-color:var(--danger); color:var(--danger); padding: 12px 5px;" onclick="Home.addExpense()">
+                        <span style="display:block; font-size:1.2rem">💸</span> مصروف
+                    </button>
+                    <button class="btn-outline" style="border-color:var(--blue); color:var(--blue); padding: 12px 5px;" onclick="Home.addIncome()">
+                        <span style="display:block; font-size:1.2rem">💰</span> دخل
+                    </button>
+                </div>
+
+                </div>
+
+<div class="tiles admin-only">
+                    <button class="tile" onclick="App.go('reports')">
+                        <small>مبيعات اليوم</small>
+                        <h2 id="d-sales">0</h2>
+                    </button>
+                    <button class="tile success" onclick="App.go('reports')">
+                        <small>صافي الربح</small>
+                        <h2 id="d-profit">0</h2>
+                    </button>
+                    <button class="tile" onclick="App.go('reports')">
+                        <small>عدد الفواتير</small>
+                        <h2 id="d-invoices">0</h2>
+                    </button>
+                    <button class="tile danger" onclick="App.go('home'); Home.switchTab('low');">
+                        <small>مواد ناقصة</small>
+                        <h2 id="d-lowcount">0</h2>
+                    </button>
+                </div>
+
+<div class="card home-tabs-card">
+                    <div class="home-tabs-header">
+                        <div class="home-tabs">
+                            <button class="tab-btn active" data-tab="top" onclick="Home.switchTab('top', this)">🔥 الأكثر مبيعاً اليوم</button>
+                            <button class="tab-btn" data-tab="low" onclick="Home.switchTab('low', this)">📦 المواد الناقصة <span id="lowStockCountBadge" class="tab-badge"></span></button>
+                        </div>
+                        <div class="home-tabs-tools">
+                            <button class="btn-text tab-tool-low" onclick="BuyDraft.open()">📝 مسودة شراء</button>
+                        </div>
+                    </div>
+
+                    <div id="homeTab-top" class="tab-pane active">
+                        <div id="topProductsList"></div>
+                    </div>
+
+                    <div id="homeTab-low" class="tab-pane">
+                        <div id="lowStockList"></div>
+                    </div>
+                </div>
+                </div>
+            </section>
+            
+            <section id="view-pos" class="view">
+                <div class="pos-layout"> 
+                    <div class="card product-section">
+                        <div class="sale-switch-container">
+                            <button id="btn-retail" class="sale-btn active" onclick="POS.setSaleType('retail')">👤 مفرق</button>
+                            <button id="btn-whole" class="sale-btn admin-only" onclick="POS.setSaleType('whole')">🏢 جملة</button>
+                        </div>
+
+                        <div class="form-group">
+                            <div style="display:flex; gap:5px">
+                                <input id="posSearch" placeholder="اسم المنتج..." oninput="POS.renderGrid()" style="flex:1">
+                                <button class="btn-scan-sm" onclick="Scanner.start('pos')">📷</button>
+                            </div>
+                        </div>
+
+                        <div id="posCats" class="chips"></div> <div id="posGrid" class="grid"></div>
+                    </div> 
+                    <div class="card cart-section">
+                        <div class="cart-header"><h3>🛒 السلة</h3><button class="btn-text-red" onclick="POS.clearCart()">مسح</button></div>
+                        <div id="cartItems" class="cart-items"></div>
+                        <div class="cart-footer">
+                            <div class="total-row"><span>الإجمالي:</span><span id="cartTotal" data-val="0">0</span></div>
+                            <button class="btn-main" onclick="POS.openCheckout()">إتمام البيع 💰</button>
+                            <button class="btn-text" style="color:var(--gold)" onclick="POS.holdCurrent()">📥 تعليق</button>
+
+                            <div id="heldSection" class="admin-only" style="margin-top:15px; border-top:1px solid #333; padding-top:10px;">
+                                <h4 style="font-size:0.9rem; margin-bottom:10px;">⏳ طلبات معلقة</h4>
+                                <div id="heldOrdersList" class="held-orders-container"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div> 
+            </section>
+
+            <section id="view-stock" class="view admin-only">
+                <div class="card">
+    <div style="display:flex; gap:5px; margin-bottom:5px">
+        <button class="btn-outline" style="flex:1" onclick="Modal.openProd()">+ منتج جديد</button>
+        <button class="btn-outline gold" style="flex:1" onclick="Stock.startJard()">📝 جرد</button>
+        <button class="btn-outline" style="flex:1" onclick="Forecaster.showReport()">🔮 تنبؤ النفاذ</button>
+        <button class="btn-outline" style="flex:0.5; border-color:var(--success); color:var(--success)" onclick="Data.exportToExcel()">📤 تصدير</button>
+        <button class="btn-outline" style="flex:0.5; border-color:var(--blue); color:var(--blue)" onclick="document.getElementById('importStockInput').click()">📥 استيراد</button>
+        <input type="file" id="importStockInput" hidden accept=".xlsx, .xls, .csv" onchange="Data.importFromExcel(this)">
+    </div>
+                    <div class="form-group">
+                        <label>بحث</label>
+                        <input id="stockSearch" placeholder="اسم المنتج..." oninput="Stock.render()">
+                        <button class="btn-scan-sm" onclick="Scanner.start('stock')">📷</button>
+                    </div>
+                    <div style="display:flex; gap:8px; margin: 8px 0 10px 0; flex-wrap:wrap">
+                        <button class="btn-outline" style="flex:1; min-width:140px; border-color:var(--blue); color:var(--blue)" onclick="BuyDraft.open()">📝 مسودة شراء</button>
+                        <button class="btn-outline" style="flex:1; min-width:140px; border-color:var(--gold); color:var(--gold)" onclick="BuyDraft.addAllLowStock(true)">📦 إضافة النواقص</button>
+                    </div>
+                    <div id="stockCats" class="chips"></div>
+                    <div class="table-wrap">
+                        <table id="stockTable">
+                            <thead><tr><th>صورة</th><th>المنتج</th><th>التكلفة</th><th>المبيع</th><th>العدد</th><th>خيارات</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <section id="view-reports" class="view admin-only">
+                <div class="tabs-container" style="position:sticky; top:0; z-index:10; background:var(--bg); padding:10px 0; margin-bottom: 10px;">
+    <div class="tabs modern-tabs">
+        <button class="tab-btn active" onclick="Reports.setPeriod('daily', this)">يومي</button>
+        <button class="tab-btn" onclick="Reports.setPeriod('weekly', this)">أسبوعي</button>
+        <button class="tab-btn" onclick="Reports.setPeriod('monthly', this)">شهري</button>
+        <button class="tab-btn" onclick="Reports.setPeriod('yearly', this)">سنوي</button>
+    </div>
+</div>
+
+<div class="card hud-panel" style="text-align:center; background: linear-gradient(160deg, #1e293b, #0f172a); border: 1px solid var(--gold); margin-bottom: 10px;">
+    <div style="display:flex; justify-content:center; align-items:center; margin-bottom:5px;">
+        <h3 style="margin:0; color:var(--gold); font-size:1.1rem">💎 سكور المحل (Business Score)</h3>
+    </div>
+    <div id="score-ring" class="score-circle-container" style="margin:0 auto;">
+        <div class="score-inner">
+            <div id="shop-score" class="score-val">--</div>
+        </div>
+    </div>
+    <div id="score-verdict" style="margin-top:10px; font-weight:bold; font-size:1rem;">جاري التحليل...</div>
+    <div id="rep-insight" style="background:rgba(255,255,255,0.05); border-radius:8px; padding:10px; margin-top:15px; font-size:0.85rem; border:1px dashed #555; text-align:right;">جاري الاتصال...</div>
+</div>
+<div class="card" style="border-top: 3px solid var(--blue); margin-bottom:15px;">
+    <h4 style="margin:0 0 10px 0; color:var(--blue); font-size:0.95rem;">🍰 توزيع الأصناف</h4>
+    <div style="height: 220px; width: 100%;">
+        <canvas id="chartCats"></canvas>
+    </div>
+</div>
+
+<div class="card" style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(6, 78, 59, 0.2)); border: 1px solid var(--success); margin-bottom: 10px;">
+    <h4 style="margin:0 0 10px 0; color:var(--success); font-size:0.95rem; display:flex; justify-content:space-between">
+        <span>🛡️ المناعة المالية (Capital Growth)</span>
+        <small id="rep-immunity-status" style="font-size:0.7rem">--</small>
+    </h4>
+    <div style="text-align:center;">
+        <h2 id="rep-financial-immunity" style="margin:0; font-size:1.8rem; color:#fff; text-shadow:0 0 10px rgba(16, 185, 129, 0.5)">0</h2>
+        <small style="color:#aaa">القيمة الحالية (كاش + بضاعة + ديون لنا - ديون علينا)</small>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom: 10px;">
+    <h4 style="margin:0 0 10px 0; color:var(--blue); font-size:0.95rem;">📡 رادار الديون (Risk Radar)</h4>
+    
+    <div style="margin-bottom:8px">
+        <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:2px">
+            <span>للموردين (علينا)</span>
+            <span id="radar-sup-debt" style="color:var(--danger)">0</span>
+        </div>
+        <div class="progress-bar"><div id="prog-sup" style="width:0%; background:var(--danger)"></div></div>
+    </div>
+
+    <div>
+        <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:2px">
+            <span>على الزبائن (لنا)</span>
+            <span id="radar-cust-debt" style="color:var(--blue)">0</span>
+        </div>
+        <div class="progress-bar"><div id="prog-cust" style="width:0%; background:var(--blue)"></div></div>
+    </div>
+</div>
+
+<div class="card" style="border-top: 3px solid #ef4444; margin-bottom:10px;">
+    <div style="display:flex; justify-content:space-between; margin-bottom:5px;">
+        <h4 style="margin:0; font-size:0.9rem; color:#ef4444">💓 نبض المبيعات</h4>
+        <small id="chart-period-label" style="color:#777">اليوم</small>
+    </div>
+    <div style="height: 150px;"><canvas id="chartSales"></canvas></div> <div style="display:flex; justify-content:space-around; margin-top:8px; border-top:1px dashed #333; padding-top:8px;">
+        <small>مبيعات: <b id="rep-period-total" style="color:#fff">0</b></small>
+        <small>ربح تقديري: <b id="rep-period-profit" style="color:var(--gold)">0</b></small>
+    </div>
+</div>
+
+
+<div class="card" style="margin-bottom:10px;">
+    <h4 style="font-size:0.9rem; color:var(--gold); margin-bottom:10px">⏰ ساعات الذروة (Activity)</h4>
+    <div style="height: 150px;"><canvas id="chartPeak"></canvas></div>
+</div>
+            </section>
+
+            <section id="view-sup" class="view admin-only">
+                <div class="card">
+                    <button class="btn-outline blue" onclick="Suppliers.add()">+ مورد جديد</button>
+                    <div id="supList" class="list-grid"></div>
+                </div>
+            </section>
+            
+            <section id="view-cust" class="view">
+                <div class="card">
+                    <button class="btn-outline gold" onclick="Customers.add()">+ زبون جديد</button>
+                    <div id="custList" class="list-grid"></div>
+                </div>
+            </section>
+            
+            <section id="view-logs" class="view">
+                <div class="card">
+                    <div class="tabs" style="margin-bottom: 10px; flex-wrap: wrap; gap:5px;">
+                        <button class="tab-btn active" onclick="Logs.setMode('all', this)">الكل</button>
+                        <button class="tab-btn" onclick="Logs.setMode('sale', this)">مبيعات</button>
+                        <button class="tab-btn" onclick="Logs.setMode('buy', this)">شراء</button>
+                        <button class="tab-btn" onclick="Logs.setMode('return', this)">مرتجع</button>
+                        <button class="tab-btn" onclick="Logs.setMode('wallet', this)">💼 المحافظ</button>
+                        <button class="tab-btn" onclick="Logs.setMode('payment', this)">دفعات</button>
+                    </div>
+
+                    <div style="display:flex; gap:8px; margin-bottom:15px;">
+                        <input id="logDateSearch" type="date" class="search-input" style="flex:1; margin-bottom:0; font-size:0.9rem; padding:8px;" onchange="Logs.render()">
+                        <input id="logSearch" class="search-input" style="flex:1.5; margin-bottom:0" placeholder="رقم، اسم..." oninput="Logs.render()">
+                    </div>
+
+                    <div id="logList" class="list-grid"></div>
+                </div>
+            </section>
+            
+            <section id="view-money" class="view">
+                <div style="margin-bottom:10px; display:flex; gap:10px; justify-content:center">
+                    <button id="currencyToggleBtn" class="btn-outline" style="border-color:var(--success); color:var(--success); font-weight:bold; flex:1" onclick="Money.toggleMode()">
+                        ✅ العرض بالليرة
+                    </button>
+                    <button class="btn-outline gold" style="flex:1" onclick="Money.dailyReport()">
+                        📅 تقرير (Z-Report)
+                    </button>
+                    <button class="btn-outline blue" style="flex:1" onclick="Money.addWallet()">
+                        ➕ محفظة جديدة
+                    </button>
+
+                    <button class="btn-outline" style="flex:1" onclick="App.go('gl', this)">
+                        👑 دفتر الأستاذ
+                    </button>
+
+                </div>
+
+                <div class="tabs" style="background:var(--panel); padding:5px; border-radius:10px; margin-bottom:15px">
+                    <button class="tab-btn active" onclick="Money.setFilter('daily', this)">اليوم</button>
+                    <button class="tab-btn" onclick="Money.setFilter('weekly', this)">أسبوعي</button>
+                    <button class="tab-btn" onclick="Money.setFilter('monthly', this)">شهري</button>
+                    <button class="tab-btn" onclick="Money.setFilter('yearly', this)">سنوي</button>
+                </div>
+
+                <div id="financialSummary" class="trade-balance-grid">
+                    </div>
+
+                <div class="card" style="text-align:center; padding:10px; border:1px dashed var(--gold); background:rgba(251, 191, 36, 0.05)">
+                    <small style="color:#aaa">صافي السيولة للفترة (Net Flow)</small> 
+                    <div id="period-net" style="color:var(--gold); font-size:1.6rem; font-weight:900; direction:ltr">0</div>
+                </div>
+                <div class="card" style="margin-top:15px; border:1px dashed var(--text-sub); background:rgba(0,0,0,0.2)">
+    <div style="display:flex; justify-content:space-between; align-items:center">
+        <div>
+            <h4 style="margin:0; color:var(--text-main)">📦 حركة المواد (جرد الفترة)</h4>
+            <small style="color:#777">يعرض الكميات المباعة والواردة حسب الفلتر أعلاه</small>
+        </div>
+        <button class="btn-outline" style="width:auto; border-color:var(--blue); color:var(--blue)" onclick="Money.showInventoryMovement()">
+            عرض التقرير 📄
+        </button>
+    </div>
+</div>
+
+                <div style="margin-top:20px">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px">
+                        <h3 style="color:var(--blue); margin:0">📱 المحافظ الإلكترونية</h3>
+                        <strong id="total-wallets" style="color:var(--blue)">0</strong>
+                    </div>
+                    
+                    <div id="walletsList">
+                        </div>
+                </div>
+
+                <div class="card" style="border-top:4px solid var(--gold); margin-top:20px">
+                    <h3 style="color:var(--gold)">📝 سجل حركة الصندوق</h3>
+                    <div class="table-wrap">
+                        <table style="width:100%; font-size:0.85rem; text-align:center">
+                            <thead style="background:#222">
+                                <tr><th>الوقت</th><th>البيان</th><th>وارد (+)</th><th>صادر (-)</th></tr>
+                            </thead>
+                            <tbody id="moneyLogTable"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        
+            <section id="view-gl" class="view admin-only">
+                <div class="royal-card" style="margin:12px; padding:14px;">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                        <div>
+                            <div class="royal-title">👑 دفتر الأستاذ المحاسبي</div>
+                            <div class="royal-sub">قيود يومية + دفتر أستاذ (T-Account) + ميزان مراجعة — بنظام قيد مزدوج</div>
+                        </div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button class="btn" onclick="GL.exportJournalExcel()" style="padding:10px 12px; font-size:0.85rem;">⬇️ Excel (قيود)</button>
+                            <button class="btn" onclick="GL.exportTrialExcel()" style="padding:10px 12px; font-size:0.85rem;">⬇️ Excel (ميزان)</button>
+                        </div>
+                    </div>
+
+                    <div style="margin-top:12px; display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                        <div>
+                            <div class="royal-sub" style="margin-bottom:6px;">الفترة</div>
+                            <select id="glPeriod" class="input" onchange="GL.onPeriodChange()" style="width:100%;">
+                                <option value="today">اليوم</option>
+                                <option value="week">أسبوع</option>
+                                <option value="month" selected>شهر</option>
+                                <option value="year">سنة</option>
+                                <option value="custom">مخصص</option>
+                            </select>
+                        </div>
+                        <div>
+                            <div class="royal-sub" style="margin-bottom:6px;">العملة</div>
+                            <select id="glCurrency" class="input" onchange="GL.render()" style="width:100%;">
+                                <option value="usd" selected>دولار (أساسي)</option>
+                                <option value="syp">ليرة (عرض)</option>
+                                <option value="all">الكل</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div id="glCustomDates" style="display:none; margin-top:10px; gap:10px; grid-template-columns: 1fr 1fr;">
+                        <div>
+                            <div class="royal-sub" style="margin-bottom:6px;">من</div>
+                            <input id="glFrom" type="date" class="input" onchange="GL.render()" style="width:100%;" />
+                        </div>
+                        <div>
+                            <div class="royal-sub" style="margin-bottom:6px;">إلى</div>
+                            <input id="glTo" type="date" class="input" onchange="GL.render()" style="width:100%;" />
+                        </div>
+                    </div>
+
+                    
+                    <div class="royal-segments" id="glTabs">
+                        <div class="royal-seg-indicator" id="glTabIndicator"></div>
+
+                        <button class="royal-seg active" data-tab="journal" onclick="GL.setTab('journal')">
+                            🧾 القيود اليومية
+                        </button>
+
+                        <button class="royal-seg" data-tab="ledger" onclick="GL.setTab('ledger')">
+                            📚 دفتر الأستاذ
+                        </button>
+
+                        <button class="royal-seg" data-tab="trial" onclick="GL.setTab('trial')">
+                            ⚖️ ميزان المراجعة
+                        </button>
+                    </div>
+<div id="glPanelJournal" style="margin-top:12px;">
+                        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:end;">
+                            <div style="flex:1; min-width:240px;">
+                                <div class="royal-sub" style="margin-bottom:6px;">بحث</div>
+                                <input id="glSearch" class="input" placeholder="بحث بالمرجع / البيان / الزبون / المورد..." oninput="GL.render()" style="width:100%;" />
+                            </div>
+                            <div style="min-width:200px;">
+                                <div class="royal-sub" style="margin-bottom:6px;">فلتر نوع الحركة</div>
+                                <select id="glType" class="input" onchange="GL.render()" style="width:100%;">
+                                    <option value="all" selected>الكل</option>
+                                    <option value="sale">مبيعات</option>
+                                    <option value="buy">مشتريات</option>
+                                    <option value="income_ext">دخل إضافي</option>
+                                    <option value="expense">مصروف</option>
+                                    <option value="cust_payment">قبض ديون</option>
+                                    <option value="sup_payment">سداد موردين</option>
+                                    <option value="return">مرتجع</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="royal-kpis">
+                            <div><span class="royal-sub">إجمالي مدين</span> <b id="glDrSum">-</b></div>
+                            <div><span class="royal-sub">إجمالي دائن</span> <b id="glCrSum">-</b></div>
+                            <div><span class="royal-sub">تحقق القيد</span> <span id="glBalanced" class="badge-soft">—</span></div>
+                        </div>
+
+                        <div style="margin-top:12px; overflow:auto; border:1px solid var(--stroke2); border-radius:16px;">
+                            <table class="table table-royal" style="width:100%; min-width:980px;">
+                                <thead>
+                                    <tr>
+                                        <th style="text-align:right;">التاريخ</th>
+                                        <th style="text-align:right;">المرجع</th>
+                                        <th style="text-align:right;">النوع</th>
+                                        <th style="text-align:right;">البيان</th>
+                                        <th style="text-align:right;">الحساب</th>
+                                        <th style="text-align:right;">مدين</th>
+                                        <th style="text-align:right;">دائن</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="glJournalBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div id="glPanelLedger" style="margin-top:12px; display:none;">
+                        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:end;">
+                            <div style="min-width:260px; flex:1;">
+                                <div class="royal-sub" style="margin-bottom:6px;">الحساب</div>
+                                <select id="glAccount" class="input" onchange="GL.render()" style="width:100%;"></select>
+                            </div>
+                            <div style="min-width:220px;">
+                                <div class="royal-sub" style="margin-bottom:6px;">بحث داخل الحساب</div>
+                                <input id="glAccSearch" class="input" placeholder="مرجع / بيان..." oninput="GL.render()" style="width:100%;" />
+                            </div>
+                        </div>
+
+                        <div class="royal-kpis">
+                            <div><span class="royal-sub">مدين</span> <b id="glAccDr">-</b></div>
+                            <div><span class="royal-sub">دائن</span> <b id="glAccCr">-</b></div>
+                            <div><span class="royal-sub">الرصيد</span> <b id="glAccBal">-</b></div>
+                        </div>
+
+                        <div style="margin-top:12px; overflow:auto; border:1px solid var(--stroke2); border-radius:16px;">
+                            <table class="table table-royal" style="width:100%; min-width:920px;">
+                                <thead>
+                                    <tr>
+                                        <th style="text-align:right;">التاريخ</th>
+                                        <th style="text-align:right;">المرجع</th>
+                                        <th style="text-align:right;">النوع</th>
+                                        <th style="text-align:right;">البيان</th>
+                                        <th style="text-align:right;">مدين</th>
+                                        <th style="text-align:right;">دائن</th>
+                                        <th style="text-align:right;">الرصيد</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="glLedgerBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div id="glPanelTrial" style="margin-top:12px; display:none;">
+                        <div class="royal-kpis">
+                            <div><span class="royal-sub">إجمالي المدين</span> <b id="glTbDr">-</b></div>
+                            <div><span class="royal-sub">إجمالي الدائن</span> <b id="glTbCr">-</b></div>
+                            <div><span class="royal-sub">الفارق</span> <b id="glTbDiff">-</b></div>
+                        </div>
+
+                        <div style="margin-top:12px; overflow:auto; border:1px solid var(--stroke2); border-radius:16px;">
+                            <table class="table table-royal" style="width:100%; min-width:820px;">
+                                <thead>
+                                    <tr>
+                                        <th style="text-align:right;">كود</th>
+                                        <th style="text-align:right;">الحساب</th>
+                                        <th style="text-align:right;">مدين</th>
+                                        <th style="text-align:right;">دائن</th>
+                                        <th style="text-align:right;">الرصيد</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="glTrialBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+
+</main>
+
+        <nav class="navbar">
+            <div class="nav-item active" onclick="App.go('home', this)"><span>🏠</span>الرئيسية</div>
+            <div class="nav-item" onclick="App.go('pos', this)"><span>🛒</span>كاشير</div>
+            <div class="nav-item admin-only" onclick="App.go('stock', this)"><span>📦</span>مخزون</div> 
+            <div class="nav-item admin-only" onclick="App.go('money', this)"><span>📈</span>السيولة</div>
+<div class="nav-item admin-only" onclick="App.go('sup', this)"><span>🚚</span>موردين</div> 
+            <div class="nav-item" onclick="App.go('cust', this)"><span>👥</span>زبائن</div>
+            <div class="nav-item" onclick="App.go('logs', this)"><span>📝</span>الفواتير</div>
+        </nav>
+    </div>
+
+    <dialog id="checkoutModal">
+        <h3 style="color:var(--gold); border-bottom:1px solid #333; padding-bottom:10px; margin-top:0">🛒 إنهاء عملية البيع</h3>
+        
+        <div style="background:var(--surface); padding:15px; border-radius:10px; margin-bottom:15px; text-align:center">
+            <small style="color:var(--text-sub)">إجمالي الفاتورة:</small><br>
+            <span id="payTotalDisplay" style="font-size:1.8rem; font-weight:800; color:var(--primary)" data-usd="0">0</span>
+        </div>
+
+        <div class="form-group" style="margin-bottom:15px">
+            <label style="color:var(--blue); display:block; margin-bottom:5px">💵 عملة الدفع (الواصل)</label>
+            <select id="payCurrency" onchange="POS.updateTotalDisplay()" style="width:100%; padding:10px; border-radius:8px; background:var(--surface); color:#fff; border:1px solid #444; font-weight:bold">
+                <option value="usd">دفع بالدولار ($)</option>
+                <option value="local">دفع بالليرة السورية (ل.س)</option>
+            </select>
+        </div>
+
+        <div class="form-group" style="margin-bottom:15px">
+            <label style="display:block; margin-bottom:5px">👤 الزبون</label>
+            <select id="checkoutCust" style="width:100%; padding:10px; border-radius:8px; background:var(--surface); color:#fff; border:1px solid #444">
+                <option value="">زبون نقدي (كاش)</option>
+            </select>
+        </div>
+
+        <div class="form-group" style="margin-bottom:10px">
+            <label style="color:var(--danger)">🎁 حسم (خصم مباشر)</label>
+            <input type="number" id="payDiscount" placeholder="0.00" oninput="POS.updateTotalDisplay()" 
+                   style="width:100%; padding:10px; border-radius:8px; background:var(--surface); color:var(--danger); border:1px solid var(--danger); text-align:center; font-weight:bold">
+        </div>
+
+        <div class="form-group" style="margin-bottom:15px">
+            <label id="lblPayAmount" style="display:block; margin-bottom:5px">المبلغ المدفوع ($)</label>
+            <input type="number" id="payAmount" oninput="POS.calcRest()" placeholder="0.00" style="width:100%; padding:12px; border-radius:8px; background:var(--surface); color:var(--primary); border:1px solid var(--primary); font-size:1.4rem; font-weight:bold; text-align:center">
+        </div>
+
+        <div style="background:rgba(239, 68, 68, 0.1); padding:10px; border-radius:8px; text-align:center">
+            <small style="color:#aaa">المتبقي (دين):</small><br>
+            <span id="payRestDisplay" style="color:var(--danger); font-weight:bold; font-size:1.2rem">0</span>
+        </div>
+        <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:5px; margin-top:20px">
+    <button class="btn-main" onclick="POS.finalize('preview')" style="background:var(--blue); font-size:0.85rem; padding:10px 5px;">
+        👁️ معاينة
+    </button>
+    
+    <button class="btn-main" onclick="POS.finalize('pdf')" style="background:#333; color:#fff; font-size:0.85rem; padding:10px 5px;">
+        📄 حفظ PDF
+    </button>
+    
+    <button class="btn-main" onclick="POS.finalize('whatsapp')" style="background:#25D366; color:#fff; font-size:0.85rem; padding:10px 5px;">
+        💬 واتساب
+    </button>
+</div>
+    </dialog>
+
+    <dialog id="exchangeModal">
+        <h3 style="color:var(--gold); border-bottom:1px solid #333; padding-bottom:10px; margin-top:0">🔄 تصريف عملة (داخلي)</h3>
+        <div class="form-group">
+            <label style="color:var(--blue)">نوع العملية</label>
+            <select id="exType" onchange="Money.calcExchange()" style="font-weight:bold; background:var(--surface)">
+                <option value="usd_to_syp">بيع دولار 💵 ⬅️ شراء سوري </option>
+                <option value="syp_to_usd">بيع سوري  ⬅️ شراء دولار 💵</option>
+            </select>
+        </div>
+        <div class="input-row">
+            <div class="form-group" style="flex:1">
+                <label>المبلغ المراد تصريفه</label>
+                <input type="number" id="exAmount" placeholder="0.00" oninput="Money.calcExchange()" style="font-size:1.2rem; font-weight:bold; color:var(--text-main)">
+            </div>
+            <div class="form-group" style="flex:1">
+                <label>سعر الصرف المعتمد</label>
+                <input type="number" id="exRate" oninput="Money.calcExchange()" style="font-size:1.2rem; font-weight:bold; color:var(--gold)">
+            </div>
+        </div>
+        <div style="background:rgba(255,255,255,0.05); padding:15px; border-radius:12px; margin:15px 0; text-align:center; border:1px dashed #555">
+            <small style="color:#aaa">النتيجة (سيتم إضافتها للصندوق المقابل):</small><br>
+            <b id="exResult" style="font-size:1.6rem; color:var(--success)">0</b>
+        </div>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px">
+            <button class="btn-main success" onclick="Money.executeExchange()">✅ تنفيذ التحويل</button>
+            <button class="btn-text" onclick="this.closest('dialog').close()">إلغاء</button>
+        </div>
+    </dialog>
+
+    <!-- 📝 مسودة شراء (تجهيز فاتورة شراء قبل التنفيذ) -->
+    <dialog id="buyDraftModal" style="width:95%; max-width:520px; border-radius:15px; background:var(--bg); border:1px solid var(--blue); padding:18px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px">
+            <h3 style="margin:0; color:var(--blue)">📝 مسودة شراء</h3>
+            <button class="btn-icon" onclick="this.closest('dialog').close()">✖</button>
+        </div>
+
+        <div class="form-group">
+            <label>إضافة مادة</label>
+            <input id="bdName" list="bdProdList" placeholder="اكتب اسم المادة...">
+            <datalist id="bdProdList"></datalist>
+        </div>
+
+        <div class="input-row">
+            <div class="form-group" style="flex:0.8">
+                <label>الكمية</label>
+                <input type="number" id="bdQty" value="1" style="direction:ltr">
+            </div>
+            <div class="form-group" style="flex:1.2">
+                <label>ملاحظة</label>
+                <input id="bdNote" placeholder="مثال: من الشركة الفلانية...">
+            </div>
+        </div>
+
+        <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap">
+            <button class="btn-main" style="flex:1; min-width:140px; background:var(--blue)" onclick="BuyDraft.addFromInputs()">➕ إضافة</button>
+            <button class="btn-outline" style="flex:1; min-width:140px; border-color:var(--gold); color:var(--gold)" onclick="BuyDraft.addAllLowStock()">📦 إضافة النواقص</button>
+        </div>
+
+        <div id="buyDraftBody" style="max-height:45vh; overflow:auto; border:1px dashed #444; border-radius:12px; padding:10px; background:rgba(255,255,255,0.03);"></div>
+
+        <div class="modal-actions" style="margin-top:12px">
+            <button class="btn-main success" onclick="BuyDraft.share('whatsapp')">💬 واتساب</button>
+            <button class="btn-outline" onclick="BuyDraft.copy()">📋 نسخ</button>
+            <button class="btn-text-red" onclick="BuyDraft.clear()">مسح</button>
+        </div>
+    </dialog>
+
+    <dialog id="prodModal">
+        <h3>📦 بطاقة مادة</h3><input type="hidden" id="pId">
+        <div class="img-upload" onclick="document.getElementById('pImgInput').click()">
+            <img id="pImgPreview" src="" style="display:none"><span id="pImgPlace">📷</span>
+            <input type="file" id="pImgInput" hidden accept="image/*" onchange="Stock.handleImg(this)">
+        </div>
+        <div class="form-group" style="position: relative;"> <label>الاسم</label>
+    
+    <div id="prodSuggestions" class="smart-dropdown-up"></div>
+
+    <input id="pName" placeholder="اسم المنتج (اكتب 3 حروف للبحث...)" autocomplete="off" 
+           oninput="Modal.handleNameSearch(this.value)" 
+           onblur="setTimeout(() => document.getElementById('prodSuggestions').style.display='none', 200)">
+</div>
+        <div class="form-group" style="background:rgba(16, 185, 129, 0.1); padding:8px; border-radius:8px; border:1px dashed var(--success)">
+            <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0">
+                <input type="checkbox" id="pIsSyrian" style="width:20px; height:20px; accent-color:var(--success)">
+                <span> تسعير ثابت بالليرة السورية</span>
+            </label>
+        </div>
+        <div class="form-group"><label>الباركود</label><input id="pBar" style="direction:ltr" placeholder="scan.."><button class="btn-scan-sm" onclick="Scanner.start('prod')">📷</button></div>
+        <div class="input-row">
+            <div class="form-group" style="flex:1">
+                <label>التصنيف</label>
+                <input id="pCat" list="catSuggestions" placeholder="اختر أو اكتب..">                
+                <datalist id="catSuggestions"></datalist>
+            </div>
+            <div class="form-group" style="flex:1"><label>المورد</label><select id="pSup"></select></div>
+        </div>
+        <div style="border:1px dashed #555; padding:8px; border-radius:5px; margin-bottom:8px; background:#0a0a0a" id="priceBox">
+            <div class="form-group"><label id="lblCost">التكلفة $</label><input type="number" id="pCost" style="direction:ltr" oninput="Stock.calcAllPrices()"></div>
+            <div class="input-row">
+                <div class="form-group" style="flex:0.6"><label style="color:#aaa">% ربح</label><input type="number" id="pMargWhole" style="direction:ltr" placeholder="%" oninput="Stock.calcPrice('whole')"></div>
+                <div class="form-group" style="flex:1"><label id="lblWhole">جملة $</label><input type="number" id="pSellWhole" style="direction:ltr" oninput="Stock.calcMargin('whole')"></div>
+            </div>
+            <div class="input-row">
+                <div class="form-group" style="flex:0.6; border-color:var(--gold)"><label style="color:var(--gold)">% ربح</label><input type="number" id="pMargRetail" style="direction:ltr" placeholder="%" oninput="Stock.calcPrice('retail')"></div>
+                <div class="form-group" style="flex:1; border-color:var(--gold)"><label id="lblSell" style="color:var(--gold)">مفرق $</label><input type="number" id="pSell" style="direction:ltr" oninput="Stock.calcMargin('retail')"></div>
+            </div>
+        </div>
+        <div class="input-row"><div class="form-group" style="flex:1"><label>الكمية</label><input type="number" id="pQty" style="direction:ltr"></div><div class="form-group" style="flex:1"><label>الوحدة</label><select id="pUnit"><option>قطعة</option><option>علبة</option><option>كغ</option><option>لتر</option><option>كرتونة</option><option>دزينة</option></select></div></div>
+        <div class="form-group" style="border-color:var(--danger)"><label style="color:var(--danger)">حد النقص</label><input type="number" id="pMinQty" value="" placeholder="مثال: 3" style="direction:ltr"></div>
+        <div class="modal-actions"><button id="btnSaveProd" class="btn-main" onclick="Stock.save()">حفظ البيانات 💾</button><button class="btn-text" onclick="this.closest('dialog').close()">إلغاء</button></div>
+    </dialog>
+
+    <dialog id="supModal">
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #333; padding-bottom:10px; margin-bottom:10px">
+            <h3 id="supTitle" style="margin:0"></h3>
+            <button class="btn-text" onclick="Suppliers.minimize()" style="font-size:0.8rem; padding:5px 12px; border:1px solid #555; border-radius:20px; background:rgba(255,255,255,0.05); color:#ccc">⏬ تصغير النافذة</button>
+        </div>
+        <input type="hidden" id="supIdTarget">
+        <div class="tabs">
+            <button class="tab-btn active" onclick="Suppliers.tab('buy')">فاتورة شراء</button>
+            <button class="tab-btn" onclick="Suppliers.tab('pay')">دفعة مالية</button>
+        </div>
+        <div id="supTabBuy" class="tab-content" style="display:block">
+            <div class="form-group">
+                <label style="color:var(--primary)">رقم الفاتورة الورقية (المرجع)</label>
+                <input type="text" id="buyRefNo" placeholder="رقم الفاتورة الأحمر..." style="font-weight:bold; color:var(--primary) !important;">
+            </div>
+            <div class="form-group">
+                <label>تاريخ الفاتورة</label>
+                <input type="date" id="buyDate">
+            </div>
+            <div style="background:var(--surface); padding:10px; border-radius:12px; border:1px dashed var(--text-sub); margin-bottom:10px">
+                <div class="form-group" style="position: relative;">
+                    <label>المادة</label>
+                    <div id="smartSuggestions" class="smart-dropdown"></div>
+                    <div style="display:flex; gap:5px">
+                        <input id="buyProdName" placeholder="ابحث أو اكتب اسم جديد..." oninput="Suppliers.handleSearch(this.value)" autocomplete="off">
+                        <button class="btn-scan-sm" onclick="Scanner.start('sup')">📷</button>
+                    </div>
+                </div>
+                <div class="input-row">
+                    <div class="form-group" style="flex:1">
+                        <label>العدد</label>
+                        <input type="number" id="buyQty" style="direction:ltr">
+                    </div>
+                    <div class="form-group" style="flex:1">
+                        <label>التكلفة</label>
+                        <input type="number" id="buyCost" style="direction:ltr">
+                    </div>
+                </div>
+                <div id="newProdFields" style="display:none"></div>
+                <button class="btn-outline blue" onclick="Suppliers.addToCart()">+ إضافة للفاتورة</button>
+            </div> 
+            <div id="buyCartList" style="max-height:120px; overflow-y:auto; border-bottom:1px solid var(--border); margin-bottom:5px"></div>
+            <div style="text-align:left; font-weight:bold; color:var(--primary)">الإجمالي: <span id="buyCartTotal" data-val="0">0</span></div>
+            <div style="text-align:left; font-weight:bold; color:var(--gold); margin-top:4px; font-size:0.95rem">قيمة البضاعة (للمخزون): <span id="buyStockValue" data-val="0">0</span></div>
+            <button class="btn-main blue" onclick="Suppliers.saveInvoice()">حفظ الفاتورة ✅</button>
+        </div>
+        <div id="supTabPay" class="tab-content" style="display:none; padding-top:20px;">
+            <div class="form-group">
+                <label style="color:var(--primary); font-size:1rem">قيمة الدفعة</label>
+                <input type="number" id="supPayAmt" placeholder="المبلغ المدفوع للمورد" style="font-size:1.5rem; font-weight:bold; color:var(--success) !important; padding:15px;">
+            </div>
+            <button class="btn-main gold" onclick="Suppliers.execPay()">تسجيل الدفعة وتخفيض الدين 💰</button>
+        </div>
+        <button class="btn-text" onclick="this.closest('dialog').close()" style="margin-top:10px; width:100%">إغلاق</button>
+    </dialog>
+
+    <!-- ✨ Fancy Costing Choice Modal (Old / New / Weighted Avg) -->
+    <dialog id="costChoiceModal" class="fancy-modal">
+        <div class="fancy-head">
+            <div class="fancy-icon">⚡</div>
+            <div>
+                <h3 id="ccTitle" style="margin:0; color:var(--gold)">تم اكتشاف سعر شراء جديد</h3>
+                <div id="ccSub" style="color:var(--text-sub); font-size:0.9rem; margin-top:2px">اختر طريقة اعتماد التكلفة للمخزون (بدون التأثير على دين المورد)</div>
+            </div>
+        </div>
+        <div id="ccList" class="cc-list"></div>
+        <div class="cc-footer">
+            <label class="cc-applyall">
+                <input type="checkbox" id="ccApplyAll" checked>
+                <span>طبّق نفس الاختيار على كل المواد</span>
+            </label>
+            <div class="cc-summary">
+                <div>قيمة البضاعة (للمخزون):</div>
+                <b id="ccStockTotal">0</b>
+            </div>
+            <div class="cc-actions">
+                <button class="btn-main gold" onclick="Suppliers.ccApply()">تطبيق ✅</button>
+                <button class="btn-outline" onclick="Suppliers.ccCancel()">إلغاء</button>
+            </div>
+        </div>
+    </dialog>
+
+    <dialog id="walletOpModal">
+        <h3 id="wOpTitle" style="color:var(--gold); border-bottom:1px solid #333; padding-bottom:10px">عملية محفظة</h3>
+        <div class="form-group">
+            <label>👤 المصدر / الوجهة</label>
+            <select id="wOpCust" style="background:var(--surface); color:#fff; width:100%; padding:10px; border-radius:8px; border:1px solid #444"></select>
+        </div>
+        <div class="form-group">
+            <label style="color:var(--blue)">🌍 عملة العملية</label>
+            <select id="wOpCurrency" onchange="Money.calcOp()" style="font-weight:bold; color:var(--blue); background:var(--surface)">
+                <option value="local">بالليرة السورية (كاش محلي)</option>
+                <option value="usd">بالدولار الأمريكي ($)</option>
+            </select>
+        </div>
+        <div class="input-row">
+             <div class="form-group" style="flex:1">
+                <label style="color:var(--success)">📈 نسبة الربح %</label>
+                <input type="number" id="wOpRateInput" oninput="Money.calcOp()" style="width:100%; padding:10px; border-radius:8px; background:var(--surface); color:#fff; text-align:center">
+            </div>
+        </div>
+        <div class="form-group">
+            <label>المبلغ الصافي (الرصيد)</label>
+            <input type="number" id="wOpAmount" placeholder="0.00" oninput="Money.calcOp()" style="font-size:1.5rem; color:var(--primary); font-weight:bold; text-align:center; width:100%; padding:15px; border-radius:10px; border:1px solid var(--primary); background:var(--surface)">
+        </div>
+        <div style="display:flex; justify-content:space-between; background:var(--surface); padding:15px; border-radius:8px; margin-bottom:15px; border:1px solid #333">
+            <div style="text-align:center">
+                <small style="color:#aaa">قيمة المربح</small><br>
+                <b id="wOpProfit" style="color:var(--success); font-size:1.1rem">0</b>
+            </div>
+            <div style="text-align:center">
+                <small style="color:#aaa">المطلوب (الإجمالي)</small><br>
+                <b id="wOpTotal" style="color:var(--gold); font-size:1.2rem">0</b>
+            </div>
+        </div>
+        <input type="hidden" id="wOpIndex">
+        <input type="hidden" id="wOpType">
+        <div class="modal-actions" style="display:flex; gap:10px">
+            <button class="btn-main success" style="flex:2" onclick="Money.executeOp()">✅ تنفيذ العملية</button>
+            <button class="btn-text" style="flex:1" onclick="this.closest('dialog').close()">إلغاء</button>
+        </div>
+    </dialog>
+
+    <dialog id="viewInvModal">
+        <h3 style="color:var(--gold);border-bottom:1px solid #333">#<span id="vInvNo"></span></h3>
+        <div style="margin-bottom:10px"><div><span id="vInvDate"></span></div><div style="color:var(--blue)" id="vInvCust"></div></div>
+        <div style="max-height:200px;overflow-y:auto;border:1px solid #333;margin-bottom:10px"><table style="width:100%"><thead style="background:#333;color:var(--gold)"><tr><th>المادة</th><th>ع</th><th>سعر</th><th>مجموع</th><th>استرجاع</th></tr></thead><tbody id="vInvItems"></tbody></table></div>
+        <div style="text-align:left;font-weight:bold"><div style="color:var(--gold)">الإجمالي: <span id="vInvTotal"></span></div><div style="color:#aaa">المدفوع: <span id="vInvPaid"></span></div><div style="color:var(--danger)">المتبقي: <span id="vInvRest"></span></div></div>
+        <button class="btn-text-red" style="width:100%" onclick="this.closest('dialog').close()">إغلاق</button>
+        <div id="viewInvActions" style="display:grid; grid-template-columns: 1fr; gap:10px; margin-top:20px">
+            <button id="btnLogPreview" class="btn-main" style="background:#2563eb; color:#fff; border:none; padding:12px; border-radius:8px; font-weight:bold">👁️ معاينة الفاتورة</button>
+        </div>
+    </dialog>
+
+    <dialog id="ledgerModal" style="width:95%; max-width:600px;">
+        <h3 style="color:var(--gold); border-bottom:1px solid #333; padding-bottom:10px; display:flex; justify-content:space-between; align-items:center">
+            <span id="ledgerCustName"></span>
+        </h3>
+        <div style="background:#222; padding:10px; border-radius:8px; margin-bottom:10px; font-size:0.9rem; display:flex; justify-content:space-around;">
+            <span><span id="lblBuy">شراء:</span> <b id="ledTotalBuy" style="color:var(--blue)">0</b></span>
+            <span><span id="lblPay">دفع:</span> <b id="ledTotalPay" style="color:var(--success)">0</b></span>
+            <span>الرصيد: <b id="ledBalance" style="color:var(--danger)">0</b></span>
+        </div>
+        <div style="max-height:300px; overflow-y:auto; border:1px solid #333;">
+            <table style="width:100%; font-size:0.85rem;">
+                <thead style="background:#333; position:sticky; top:0;">
+                    <tr><th>التاريخ</th><th>البيان</th><th>عليه (مدين)</th><th>له (دائن)</th><th>الرصيد</th></tr>
+                </thead>
+                <tbody id="ledgerRows"></tbody>
+            </table>
+        </div>
+        <div id="ledgerActions" style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-top:12px"></div>
+        <div style="margin-top:15px; text-align:left;">
+            <button class="btn-text-red" onclick="document.getElementById('ledgerModal').close()">إغلاق</button>
+        </div>
+    </dialog>
+
+    <dialog id="settingsModal">
+        <h3 style="color:var(--gold); border-bottom:1px solid #333; padding-bottom:10px">⚙️ إعدادات النظام</h3>
+        <div style="margin-bottom:15px">
+            <h4 style="color:#aaa; margin:5px 0">🏢 بيانات المتجر</h4>
+            <div class="form-group"><label>اسم المحل</label><input id="setShopName" placeholder="مثال: مركز ورد"></div>
+            <div class="form-group"><label>عنوان المحل</label><input id="setShopAddr" placeholder="مثال: دمشق - شارع الثورة"></div>
+            
+            <div class="form-group"><label>هاتف المحل</label><input id="setShopPhone" placeholder="للفواتير"></div>
+            <div class="form-group">
+                <label>شعار المحل (اللوجو)</label>
+                <div style="display:flex; align-items:center; gap:10px; background:var(--surface); padding:5px; border-radius:8px; border:1px dashed var(--text-sub);">
+                    <div style="width:60px; height:60px; background:#fff; border-radius:50%; overflow:hidden; display:flex; justify-content:center; align-items:center; border:1px solid #ccc;">
+                        <img id="setLogoPreview" src="" style="max-width:100%; max-height:100%; display:none;">
+                        <span id="setLogoPlaceholder" style="color:#000; font-size:2rem;">📷</span>
+                    </div>
+                    <div style="flex:1;">
+                        <input type="file" id="setLogoInput" accept="image/*" onchange="Settings.handleLogo(this)" style="font-size:0.8rem;">
+                        <button class="btn-text-red" onclick="Settings.clearLogo()" style="margin-top:5px; font-size:0.8rem;">❌ حذف الشعار</button>
+                    </div>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>ملاحظات أسفل الفاتورة</label>
+                <textarea id="setInvFooter" rows="3" placeholder="مثال: البضاعة المباعة لا ترد ولا تستبدل..."></textarea>
+            </div>
+            <div class="form-group">
+                <label>رأس المال الأساسي</label>
+                <input type="number" id="setCapital" placeholder="أدخل رأس المال">
+            </div>
+            <div class="form-group" style="border-color:var(--blue)">
+                <label style="color:var(--blue)">🌍 دولة التشغيل</label>
+                <div class="form-group" style="border-color:var(--blue)">
+    <label style="color:var(--blue)">🌍 الدولة / العملة المحلية</label>
+    <select id="setCountry" style="font-weight:bold; color:var(--blue); direction:ltr">
+        <option value="SYP"> سوريا (ل.س)</option>
+        <option value="LBP">🇱?? لبنان (ل.ل)</option>
+        <option value="SAR">🇸🇦 السعودية (ر.س)</option>
+        <option value="AED">🇦🇪 الإمارات (د.إ)</option>
+        <option value="EGP">🇪🇬 مصر (ج.م)</option>
+        <option value="JOD">🇯🇴 الأردن (د.أ)</option>
+        <option value="IQD">🇮🇶 العراق (د.ع)</option>
+        <option value="KWD">🇰🇼 الكويت (د.ك)</option>
+        <option value="OMR">🇴🇲 عمان (ر.ع)</option>
+        <option value="QAR">🇶🇦 قطر (ر.ق)</option>
+        <option value="BHD">🇧🇭 البحرين (د.ب)</option>
+        <option value="USD_ONLY">🇺🇸 دولار فقط</option>
+    </select>
+</div>
+            <div class="form-group" style="margin-top:10px">
+                <label>🧮 عرض الليرة القديمة (للانتقال)</label>
+                <div style="display:flex; align-items:center; gap:10px; padding:10px; border:1px solid #333; border-radius:10px; background:rgba(255,255,255,0.03)">
+                    <input type="checkbox" id="setDualCurrencyDisplay" style="transform:scale(1.15)">
+                    <small style="color:var(--text-sub); line-height:1.4">
+                        إظهار قيمة <b>الليرة القديمة</b> بين قوسين (×100) داخل الصندوق/المحافظ وأثناء الدفع فقط.
+                    </small>
+                </div>
+            </div>
+
+            </div>
+        </div>
+        <div class="form-group" style="border-color:var(--primary)">
+            <label style="color:var(--primary)">🎨 مظهر التطبيق</label>
+            <select id="setTheme" style="color:var(--primary); font-weight:bold">
+                <option value="default">👑 الملكي (أسود وذهبي)</option>
+                <option value="navy">⚓ البحري (كحلي وذهبي)</option>
+                <option value="emerald">🌲 الزمردي (أخضر وفضي)</option>
+            </select>
+        </div>
+
+        <div class="form-group" style="border-color:var(--gold)">
+            <label style="color:var(--gold)">🌐 اللغة (Language)</label>
+            <select id="setLang" style="color:var(--gold); font-weight:bold; direction:ltr">
+                <option value="ar">العربية (AR)</option>
+                <option value="en">English (EN)</option>
+            </select>
+        </div>
+        <div class="form-group" style="border-color:#a855f7">
+            <label style="color:#a855f7">🤖 المساعد الذكي</label>
+            <select id="setAiMode" style="font-weight:bold; color:#a855f7">
+                <option value="on">✅ مفعل</option>
+                <option value="off">🔕 صامت</option>
+            </select>
+        </div>
+        <div style="margin-bottom:15px; border-top:1px dashed #333; padding-top:10px">
+            <h4 style="color:var(--blue); margin:5px 0">🔐 الأمان</h4>
+            <div class="form-group"><label>باسورد المدير</label><input type="text" id="setAdminPass"></div>
+            <div class="form-group"><label>باسورد الموظف</label><input type="text" id="setEmpPass"></div>
+        </div>
+        <div class="modal-actions">
+            <button class="btn-main success" onclick="Settings.save()">حفظ التعديلات ✅</button>
+            <button class="btn-text" onclick="this.closest('dialog').close()">إلغاء</button>
+        </div>
+    </dialog>
+
+    <dialog id="toolsModal">
+        <h3 style="text-align:center; color:var(--gold); border-bottom:1px solid #333; padding-bottom:10px">🛠️ أدوات النظام</h3>
+        <div class="list-grid" style="gap:10px; margin-top:15px">
+            <button class="btn-outline" onclick="Help.open()">❓ المساعدة والشروحات</button> <button class="btn-outline" onclick="Data.directBackup()">
+                📥 حفظ نسخة بالجهاز (اسم تلقائي)
+            </button>
+<button class="btn-outline" onclick="document.getElementById('restoreInput').click()">📂 استرداد بيانات</button>
+            <input type="file" id="restoreInput" hidden onchange="Data.restore(this)">
+<button class="btn-outline" onclick="App.shareApp()">📢 نشر التطبيق</button>
+            <button class="btn-outline" onclick="document.getElementById('infoModal').showModal()">ℹ️ حول التطبيق</button>
+            <hr style="border:0; border-top:1px dashed #444; width:100%; margin:5px 0">
+            <button class="btn-main" style="background:#b91c1c; color:#fff" onclick="Data.wipeAllKeepActivation()">🧹 محو جميع البيانات (بدون حذف التفعيل)</button>
+            <button class="btn-main" style="background:var(--danger); color:#fff" onclick="Auth.logout()">🔒 تسجيل خروج</button>
+        </div>
+        <button class="btn-text" style="width:100%; margin-top:15px" onclick="this.closest('dialog').close()">إغلاق القائمة</button>
+    </dialog>
+
+    <dialog id="helpModal" style="width: 95%; max-width: 500px; height: 85vh; max-height: 85vh; border-radius: 20px; border: 1px solid var(--gold); background: var(--bg); display: flex; flex-direction: column; padding: 0;">
+        
+        <div style="flex-shrink: 0; background: var(--nav-bg); padding: 15px; border-bottom: 1px solid #333; display:flex; flex-direction:column; align-items:center;">
+            <h3 style="color:var(--gold); margin:0; font-size:1.2rem">💡 مركز المساعدة</h3>
+        </div>
+        
+        <div style="flex-grow: 1; overflow-y: auto; padding: 15px;">
+
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:20px">
+                <button class="btn-facebook" onclick="window.open('https://www.facebook.com/share/1Qw9874Xay/', '_blank')" style="margin:0; padding:12px; font-size:0.85rem;">
+                    <span>📘</span> فيسبوك (فيديو)
+                </button>
+                <button class="btn-whatsapp" onclick="window.open('https://wa.me/963992346502', '_blank')" style="margin:0; padding:12px; font-size:0.85rem;">
+                    <span>💬</span> واتساب المطور
+                </button>
+            </div>
+
+            <h4 style="color:#aaa; margin:0 0 15px 0; font-size:0.95rem; border-bottom:1px dashed #444; padding-bottom:5px">❓ الدليل الشامل (اضغط للعرض):</h4>
+
+            <button class="btn-outline gold" style="width:100%; margin:10px 0 15px 0; padding:12px; border-width:2px;"
+                onclick="HelpText.open()">
+                🔎📘 الدليل الشامل (بحث)
+            </button>
+
+            
+            <div class="faq-container">
+                <div class="faq-item" onclick="Help.toggle(this)">
+                    <div class="faq-question">🛒 الكاشير ونقطة البيع</div>
+                    <div class="faq-answer">
+                        <b>س: كيف أبيع بسعر الجملة؟</b><br>
+                        ج: من شاشة الكاشير، اضغط زر "🏢 جملة" بالأعلى.<br>
+                        <b>س: كيف أعلق فاتورة؟</b><br>
+                        ج: اضغط "📥 تعليق" في السلة. لاستعادتها اضغط الشريط البرتقالي أسفل الشاشة.<br>
+                        <b>س: كيف أعمل خصم؟</b><br>
+                        ج: عند "إتمام البيع"، اكتب القيمة في حقل "حسم/خصم".
+                    </div>
+                </div>
+
+                <div class="faq-item" onclick="Help.toggle(this)">
+                    <div class="faq-question">💰 الصندوق والمالية</div>
+                    <div class="faq-answer">
+                        <b>س: الأرقام تختلف عن الواقع؟</b><br>
+                        ج: استخدم "ضبط رصيد الصناديق يدوياً" من الرئيسية.<br>
+                        <b>س: تسجيل مصروف؟</b><br>
+                        ج: اضغط زر "💸 مصروف" واختر النوع (عام، رواتب...).<br>
+                        <b>س: تصريف عملة؟</b><br>
+                        ج: اضغط زر "🔄 تصريف عملة" بجانب رصيد الصندوق.
+                    </div>
+                </div>
+
+                <div class="faq-item" onclick="Help.toggle(this)">
+                    <div class="faq-question">📱 المحافظ الإلكترونية</div>
+                    <div class="faq-answer">
+                        <b>س: حساب أرباح التحويل؟</b><br>
+                        ج: ضع النسبة في حقل "% الربح" عند التحويل.<br>
+                        <b>س: شحن رصيد للمحفظة؟</b><br>
+                        ج: اضغط زر "📥 شحن" داخل كرت المحفظة.
+                    </div>
+                </div>
+
+                <div class="faq-item" onclick="Help.toggle(this)">
+                    <div class="faq-question">📦 المخزون والجرد</div>
+                    <div class="faq-answer">
+                        <b>س: تعديل مادة؟</b><br>
+                        ج: اذهب للمخزون واضغط زر القلم "✏️".<br>
+                        <b>س: عمل جرد؟</b><br>
+                        ج: اضغط "📝 جرد"، عدل الكميات، ثم "حفظ الفروقات".<br>
+                        <b>س: طباعة باركود؟</b><br>
+                        ج: اضغط أيقونة الطابعة "🖨️" بجانب المادة.
+                    </div>
+                </div>
+
+                <div class="faq-item" onclick="Help.toggle(this)">
+                    <div class="faq-question">👥 الديون والعملاء</div>
+                    <div class="faq-answer">
+                        <b>س: قبض دين؟</b><br>
+                        ج: من قسم الزبائن، اضغط "💵 قبض".<br>
+                        <b>س: كشف حساب؟</b><br>
+                        ج: اضغط "📜 كشف" بجانب اسم الزبون.
+                    </div>
+                </div>
+
+                <div class="faq-item" onclick="Help.toggle(this)">
+                    <div class="faq-question">🛡️ الأمان والنسخ</div>
+                    <div class="faq-answer">
+                        <b>س: هل تضيع البيانات بحذف التطبيق؟</b><br>
+                        ج: <span style="color:#ef4444">نعم!</span> يفضل أن تعمل "حفظ نسخة بالجهاز" بشكل دوري وتحتفظ بالملف (أو ترسله للواتساب) للنسخ الاحتياطي.<br>
+                        <b>س: نسيت الباسورد؟</b><br>
+                        ج: المدير (1234)، الموظف (0000).
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div style="flex-shrink: 0; padding: 15px; border-top: 1px solid #333; background: var(--panel);">
+            <label style="display:flex;gap:8px;align-items:center; margin-bottom:10px;">
+                <input type="checkbox" id="faqDontShow">
+                لا تُظهر مرة ثانية
+            </label>
+
+            <button class="btn-text" style="width:100%; border:1px solid #555; border-radius:10px; padding:12px; font-size:1rem; color:#fff; background:#222;"
+                onclick="FAQ.setDontShowAgain(document.getElementById('faqDontShow').checked); FAQ.close();">
+                إغلاق النافذة
+            </button>
+        </div>
+    </dialog>
+<dialog id="welcomeModal" style="width: 92%; max-width: 450px; border-radius: 25px; border: 2px solid var(--gold); background: radial-gradient(circle at top left, #2c3e50, #0f172a 80%); text-align: center; padding: 35px 25px; box-shadow: 0 30px 70px rgba(0,0,0,0.8), 0 0 30px rgba(251, 191, 36, 0.15);">
+        
+        <div style="width: 90px; height: 90px; margin: 0 auto 20px; background: linear-gradient(135deg, rgba(251, 191, 36, 0.2), rgba(0,0,0,0.4)); border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 3px solid var(--gold); box-shadow: 0 0 30px rgba(251, 191, 36, 0.4);">
+            <span style="font-size: 3rem; filter: drop-shadow(0 2px 5px rgba(0,0,0,0.3));">👋</span>
+        </div>
+
+        <h2 style="color: var(--gold); margin: 0 0 10px 0; font-weight: 900; font-size: 1.8rem; text-shadow: 0 2px 10px rgba(0,0,0,0.5);">أهلاً بك في مركز ورد</h2>
+        <p style="color: #cbd5e1; font-size: 1rem; margin-bottom: 30px; line-height: 1.7; font-weight: 500;">
+            نظامك المحاسبي الاحترافي، يعمل بدون إنترنت.<br>
+            لنبدأ بداية صحيحة، ننصحك بالاطلاع على:
+        </p>
+
+        <div style="display: flex; flex-direction: column; gap: 15px; margin-bottom: 30px;">
+            <button class="btn-facebook-premium" onclick="window.open('https://www.facebook.com/share/1Qw9874Xay/', '_blank')">
+                <span>📺</span> اضغط هنا لمشاهدة شروحات الفيديو
+            </button>
+            
+            <button class="btn-outline gold" onclick="App.closeWelcome(); Help.open()" style="padding: 15px; font-weight: bold; font-size: 1rem; border-width: 2px; background: rgba(251, 191, 36, 0.05);">
+                ❓ دليل الأسئلة الشائعة (FAQ)
+            </button>
+        </div>
+
+        <div style="background: rgba(0,0,0,0.2); padding: 10px; border-radius: 12px; margin-bottom: 20px; border: 1px dashed rgba(255,255,255,0.2);">
+            <label style="display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer; color: #e2e8f0; font-size: 0.9rem; font-weight: bold;">
+                <input type="checkbox" id="dontShowWelcome" style="width: 20px; height: 20px; accent-color: var(--gold); cursor: pointer;">
+                <span>✅ فهمت، لا تظهر هذه النافذة مرة أخرى</span>
+            </label>
+        </div>
+
+        <button class="btn-text" onclick="App.closeWelcome()" style="width: 100%; padding: 15px; color: #94a3b8; font-size: 0.95rem; border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; background: rgba(255,255,255,0.05);">
+            🚀 تخطي وبدء العمل الآن
+        </button>
+    </dialog>
+    <dialog id="infoModal">
+        <div style="text-align:center; padding: 5px;">
+            <div style="width:70px; height:70px; margin:0 auto 10px; background:#000; border-radius:15px; display:flex; justify-content:center; align-items:center; border:1px solid var(--gold); box-shadow:0 0 20px rgba(251, 191, 36, 0.2)">
+                <img src="icon-512.png" onerror="this.src='icon-512.png'" style="width:40px;">
+            </div>
+            <h2 style="color:var(--gold); margin-bottom: 2px; font-weight:900">مركز ورد للمحاسبة</h2>
+            <small style="color:#777; font-family:monospace; font-size:0.9rem">Version 46.5 Pro</small>
+            
+            <div style="margin-top:20px; text-align:right">
+                <div class="legal-text">
+                    <div class="legal-title">📜 حقوق الملكية الفكرية</div>
+                    تم تطوير وبرمجة هذا النظام بواسطة <b>المطور أسعد حسين (أبو آدم)</b> - سوريا، حمص، عكاكير. جميع الحقوق محفوظة © 2025. يمنع منعاً باتاً نسخ، تعديل، أو إعادة بيع الكود المصدري دون إذن خطي صريح من المطور.
+                </div>
+
+                <div class="legal-text" style="border-right-color: var(--blue);">
+                    <div class="legal-title" style="color:var(--blue)">🛡️ سياسة الخصوصية والأمان</div>
+                    نحترم خصوصيتك بقدسية تامة. هذا التطبيق يعمل بتقنية <b>(Offline-First)</b>، مما يعني أن جميع بياناتك المالية، الفواتير، وأسماء الزبائن مخزنة <b>محلياً فقط على جهازك</b>. لا يتم رفع أي بيانات لأي سيرفر خارجي.
+                </div>
+
+                <div style="text-align:center; margin-top:15px; padding-top:10px; border-top:1px dashed #444;">
+                    <div style="color:#777; font-size:0.8rem; margin-bottom:5px">Designed with ❤️ by <b>Abu Adam</b></div>
+                    
+                    <button class="btn-whatsapp" onclick="window.open('https://wa.me/963992346502', '_blank')" style="width:100%; justify-content:center; margin-top:5px; background:#25D366; color:white; border:none; padding:10px; border-radius:8px; font-weight:bold; cursor:pointer;">
+                        <span style="font-size:1.2rem">💬</span> تواصل واتساب مع المطور
+                    </button>
+                </div>
+            </div>
+
+            <button class="btn-text-red" style="margin-top:15px; width:100%; padding:10px; border:1px solid var(--danger); border-radius:8px;" onclick="this.closest('dialog').close()">إغلاق</button>
+        </div>
+    </dialog>
+
+    <div id="scanner-ui">
+        <div id="reader"></div>
+        <div class="scan-overlay-corners">
+            <div class="corner top-left"></div>
+            <div class="corner top-right"></div>
+            <div class="corner bottom-left"></div>
+            <div class="corner bottom-right"></div>
+        </div>
+        <div style="position:absolute; bottom:20%; color:#fff; text-shadow:0 2px 4px #000; font-weight:bold; z-index:50002; text-align:center;">
+            وجه الكاميرا نحو الباركود
+        </div>
+        <button class="scan-close-btn" onclick="Scanner.stop()">إغلاق ✕</button>
+    </div>
+
+    <dialog id="custPayModal" style="width: 90%; max-width: 400px; border-radius: 15px; border: 1px solid var(--success); background: var(--bg);">
+        <h3 style="color:var(--success); border-bottom:1px solid #333; padding-bottom:10px; margin-top:0">💵 قبض دفعة مالية</h3>
+        <div style="background:var(--surface); padding:10px; border-radius:10px; margin-bottom:15px; text-align:center">
+            <small style="color:#aaa">الزبون:</small> <b id="cpName" style="color:#fff">---</b><br>
+            <small style="color:#aaa">الدين الحالي:</small> <b id="cpCurrentBal" style="color:var(--danger)">0</b>
+        </div>
+        <div class="form-group" style="margin-bottom:15px">
+            <label style="color:var(--blue)">💰 استلام إلى صندوق</label>
+            <select id="cpCurrency" style="width:100%; padding:10px; border-radius:8px; background:var(--surface); color:#fff; border: 1px solid #444;">
+                <option value="local">صندوق الليرة السورية </option>
+                <option value="usd">صندوق الدولار الأمريكي 💵</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label id="lblCpAmount">المبلغ المستلم</label>
+            <input type="number" id="cpAmount" placeholder="0.00" 
+                   style="width:100%; padding:15px; border-radius:10px; font-size:1.5rem; font-weight:bold; text-align:center; color:var(--success); border:1px solid var(--success); background:var(--surface)">
+        </div>
+        <input type="hidden" id="cpCustId">
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-top:20px">
+            <button class="btn-main success" onclick="Customers.executePay()">✅ تأكيد القبض</button>
+            <button class="btn-text" onclick="this.closest('dialog').close()" style="color:#888">إلغاء</button>
+        </div>
+    </dialog>
+
+    <dialog id="supPayModal" style="width: 90%; max-width: 400px; border-radius: 15px; border: 1px solid var(--danger); background: var(--bg); color: var(--text-main); padding: 20px;">
+        <h3 style="color:var(--danger); border-bottom:1px solid #333; padding-bottom:10px; margin-top:0">💸 تسديد دفعة للمورد</h3>
+        <div style="background:var(--surface); padding:10px; border-radius:10px; margin-bottom:15px; text-align:center">
+            <small style="color:#aaa">المورد:</small> <b id="spName" style="color:#fff"></b><br>
+            <small style="color:#aaa">الدين الحالي (علينا):</small> <b id="spCurrentDebt" style="color:var(--danger)"></b>
+        </div>
+        <div class="form-group" style="margin-bottom:15px">
+            <label style="color:var(--blue)">💰 الدفع من صندوق</label>
+            <select id="spCurrency" style="width:100%; padding:10px; border-radius:8px; background:var(--surface); color:#fff; border:1px solid #444">
+                <option value="local">صندوق الليرة السورية </option>
+                <option value="usd">صندوق الدولار الأمريكي 💵</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label id="lblSpAmount">المبلغ المدفوع</label>
+            <input type="number" id="spAmount" placeholder="0.00" style="width:100%; padding:15px; border-radius:10px; font-size:1.5rem; font-weight:bold; text-align:center; color:var(--danger); border:1px solid var(--danger); background:var(--surface)">
+        </div>
+        <input type="hidden" id="spSupId">
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-top:20px">
+            <button class="btn-main" style="background:var(--danger); color:#fff; border:none; border-radius:8px; font-weight:bold; cursor:pointer" onclick="Suppliers.executePay()">✅ تأكيد الدفع</button>
+            <button class="btn-text" style="background:transparent; color:#888; border:none; cursor:pointer" onclick="this.closest('dialog').close()">إلغاء</button>
+        </div>
+    </dialog>
+
+    <div id="ai-fab" class="ai-float-btn admin-only" onclick="if(!AI_Agent.isDragging) AI_Agent.open()">
+        <div class="ai-glow"></div>
+        <span style="font-size:1.8rem;">🤖</span>
+        <div id="ai-bubble" class="ai-msg-bubble">أنا جاهز للمساعدة!</div>
+    </div>
+
+        <!-- Activation UI is injected by JS for tamper resistance -->
+
+    <dialog id="movementModal" style="width: 90%; max-width: 400px; border-radius: 15px; background: var(--bg); border: 1px solid var(--border-color);">
+        <h3 id="movTitle" style="text-align:center; margin-top:0; border-bottom:1px solid #333; padding-bottom:10px;">تسجيل حركة</h3>
+        <div class="form-group" style="margin-bottom:15px">
+            <label style="color:var(--blue)">💵 عملة المبلغ</label>
+            <select id="movCurrency" style="width:100%; font-weight:bold; background:var(--surface); color:#fff; border:1px solid #444">
+                <option value="SYP">ليرة سورية (SYP)</option>
+                <option value="USD">دولار أمريكي ($)</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>المبلغ</label>
+            <input type="number" id="movAmount" placeholder="0.00" style="font-size:1.5rem; color:var(--gold); font-weight:bold;">
+        </div>
+        <div class="form-group">
+            <label>البيان / السبب</label>
+            <input type="text" id="movNote" placeholder="مثال: فاتورة كهرباء، أجرة محل..." style="text-align:right">
+        </div>
+        <div class="form-group" id="movCatWrapper"> <label>التصنيف</label>
+        <select id="movCat" style="background:var(--surface)">
+            <option value="general">مصروف عام / نثريات</option>
+            <option value="salary">رواتب موظفين</option>
+            <option value="rent">إيجار وفواتير</option>
+            <option value="withdraw">مسحوبات شخصية</option>
+            <option value="gift">إكراميات / هدايا</option>
+        </select>
+    </div>
+        <input type="hidden" id="movType"> <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-top:20px">
+            <button class="btn-main" onclick="Home.executeMovement()">✅ حفظ وتوثيق</button>
+            <button class="btn-text" onclick="document.getElementById('movementModal').close()">إلغاء</button>
+        </div>
+    </dialog>
+
+    <dialog id="receiptPreviewModal" style="width: 95%; max-width: 400px; padding: 0; border-radius: 15px; overflow: hidden; border: 1px solid var(--border-color); background: var(--bg);">
+    <div style="background: var(--nav-bg); padding: 10px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+        <h3 style="margin: 0; color: var(--gold); font-size: 1rem;">🧾 معاينة الفاتورة</h3>
+        <button onclick="POS.printReceipt()" style="background:transparent; border:1px solid var(--border-color); color:var(--gold); padding:6px 10px; border-radius:10px; font-size:0.85rem; cursor:pointer; margin-left:8px;">🖨️ طباعة</button>
+        <button onclick="document.getElementById('receiptPreviewModal').close()" style="background: none; border: none; font-size: 1.2rem; color: var(--text-main); cursor: pointer;">✕</button>
+    </div>
+    
+    <div id="receipt-body" style="padding: 15px; text-align: center;">
+    </div>
+</dialog>
+    <!-- Ward POS split build -->
+    <!-- ✅ نسخة أوفلاين (JS واحد) -->
+    <script src="ward.1.js?v=V26.4"></script>
+    <script src="ward.2.js?v=V26.4"></script>
+    <script src="ward.3.js?v=V26.4"></script>
+    <script src="forecasting.js?v=V26.4"></script>
+<script>
+        setTimeout(() => {
+            const splash = document.getElementById('app-splash');
+            if(splash) {
+                splash.style.opacity = '0';
+                setTimeout(() => splash.remove(), 500);
+            }
+        }, 2500);
+        
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js').catch(err => console.log('SW Error:', err));
+        }
+    </script>
+
+<!-- HELP TEXT GUIDE (Searchable) -->
+
+<!-- 🖼️ Image Viewer (fullscreen) -->
+<dialog id="imgViewer" class="img-viewer">
+  <div class="img-viewer-bar">
+    <div id="imgViewerCap" class="img-viewer-cap"></div>
+    <button class="btn-icon" onclick="Viewer.close()" title="إغلاق">✕</button>
+  </div>
+  <div class="img-viewer-body" onclick="Viewer.close()">
+    <div id="imgViewerSpin" class="img-viewer-spin" aria-hidden="true">⏳</div>
+    <img id="imgViewerImg" alt="" onclick="event.stopPropagation()">
+  </div>
+</dialog>
+
+<dialog id="helpTextDialog" style="width:95%; max-width:560px; height:85vh; border-radius:20px; border:1px solid var(--gold); background: var(--bg); padding:0;">
+  <div style="background: var(--nav-bg); padding: 15px; border-bottom: 1px solid #333; display:flex; flex-direction:column; gap:10px;">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+      <h3 id="helpTextTitle" style="color:var(--gold); margin:0; font-size:1.15rem">📘 الدليل الشامل</h3>
+      <button class="btn-text" style="padding:8px 12px; border-radius:10px; border:1px solid #444; background:#111; color:#fff"
+              onclick="document.getElementById('helpTextDialog').close()">✖</button>
+    </div>
+    <input id="helpTextSearch" type="search" placeholder="ابحث… مثال: كشف / قبض / مخزون / مصروف"
+           style="width:100%; padding:12px; border-radius:12px; border:1px solid #334155; background:#0b1220; color:#fff; font-weight:800; outline:none;">
+    <div id="helpTextInfo" style="color:#9ca3af; font-weight:800; font-size:0.9rem"></div>
+  </div>
+  <div id="helpTextBody" style="overflow:auto; padding:15px; height: calc(85vh - 140px);"></div>
+  <div style="padding:12px 15px; border-top:1px solid #333; background: var(--panel);">
+    <button class="btn-text" style="width:100%; border:1px solid #555; border-radius:10px; padding:12px; font-size:1rem; color:#fff; background:#222;"
+            onclick="document.getElementById('helpTextDialog').close()">
+      إغلاق النافذة
+    </button>
+  </div>
+</dialog>
+
+</body>
+</html>
